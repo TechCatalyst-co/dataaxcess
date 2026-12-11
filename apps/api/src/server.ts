@@ -50,3 +50,11 @@ app.addHook("onClose", async () => { await mongoose.disconnect(); });
 
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: "0.0.0.0" });
+
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, async () => {
+    app.log.info({ signal }, "Shutting down");
+    await app.close();
+    process.exit(0);
+  });
+}

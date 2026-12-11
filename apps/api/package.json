@@ -4,13 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch --conditions=development src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "db:seed": "tsx src/db/seed.ts",
-    "db:import-live-csv": "tsx src/db/import-live-csv.ts",
-    "db:validate-mongo": "tsx scripts/mongodb-validate.ts"
+    "db:seed": "tsx --conditions=development src/db/seed.ts",
+    "db:import-live-csv": "tsx --conditions=development src/db/import-live-csv.ts",
+    "db:validate-mongo": "tsx --conditions=development scripts/mongodb-validate.ts",
+    "db:seed:prod": "node dist/db/seed.js"
   },
   "dependencies": {
     "@dataaxcess/shared": "*",

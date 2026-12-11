@@ -38,8 +38,7 @@ DataAxcess provides a public VIN decoder and a protected portal for invoice and 
 apps/
   api/
     src/routes/       authentication, invoices, users, and sales API
-    src/db/           Drizzle schema, connection, and admin seed command
-    drizzle/          SQL migrations and migration metadata
+    src/db/           Mongoose schema, connection, and admin seed command
   web/
     src/features/     landing, authentication, dashboard, invoices, users, compliance
 packages/
@@ -69,12 +68,11 @@ ADMIN_USERNAME=admin
 ADMIN_PASSWORD=replace-with-a-unique-password-at-least-12-chars
 ```
 
-If the database password contains reserved URL characters, URL-encode them in `DATABASE_URL`. Keep `.env` files and secrets out of version control. The configured admin password must contain at least 12 characters.
+If the database password contains reserved URL characters, URL-encode them in `MONGODB_URI`. Keep `.env` files and secrets out of version control. The configured admin password must contain at least 12 characters.
 
-Apply migrations and create the initial admin account:
+Create the initial admin account:
 
 ```sh
-npm run db:migrate -w @dataaxcess/api
 npm run db:seed -w @dataaxcess/api
 ```
 
@@ -98,13 +96,16 @@ The API listens at `http://localhost:3000`; Vite prints the frontend URL, normal
 | --- | --- |
 | `npm run dev:api` | Start API in watch mode |
 | `npm run dev:web` | Start Vite development server |
-| `npm run build -w @dataaxcess/api` | Compile API TypeScript |
+| `npm run build:api` | Build the shared package, then compile the API |
+| `npm run build:web` | Build the shared package, then type-check and build the frontend |
+| `npm run build -w @dataaxcess/api` | Compile API TypeScript (shared package must already be built) |
 | `npm run start -w @dataaxcess/api` | Run compiled API |
 | `npm run typecheck -w @dataaxcess/api` | Type-check API |
 | `npm run build -w @dataaxcess/web` | Type-check and build frontend |
 | `npm run lint -w @dataaxcess/web` | Lint frontend |
 | `npm run preview -w @dataaxcess/web` | Preview built frontend |
 | `npm run db:seed -w @dataaxcess/api` | Create or reset the configured admin account |
+| `npm run db:seed:prod -w @dataaxcess/api` | Same, from the compiled build (use on Render) |
 | `npm run db:import-live-csv -w @dataaxcess/api` | Import legacy live-site CSVs into MongoDB |
 
 Collections and indexes are initialized automatically on seed/startup; there are no SQL migrations to generate or apply. For schema changes, update `apps/api/src/db/schema.ts` (Mongoose schemas) and restart the API.
@@ -168,6 +169,7 @@ API settings are read from `apps/api/.env` during local development:
 - `WEB_ORIGIN` — comma-separated exact frontend origins allowed for credentialed CORS; defaults to `http://localhost:5173`. Include the actual Vite port when it differs, such as `http://localhost:5174`.
 - `PORT` — API port; defaults to `3000`.
 - `NODE_ENV` — set to `production` for secure production cookie behavior.
+- `TRUST_PROXY` — set to `true` behind a reverse proxy so client IPs and HTTPS are read from forwarded headers.
 - `ADMIN_USERNAME` and `ADMIN_PASSWORD` — required by the admin seed command; password minimum is 12 characters.
 
 ## Security and deployment
@@ -177,6 +179,44 @@ API settings are read from `apps/api/.env` during local development:
 - Seed the admin account (`db:seed`) before starting a version that requires it.
 - The API binds to `0.0.0.0`; protect it with deployment network controls.
 - The landing page describes some integrations as planned or available. In the current implementation, NHTSA vPIC provides the public vehicle decode and NICB is linked as an external lookup.
+
+## Deploy (Netlify + Render)
+
+The frontend deploys to Netlify and the API to Render. Netlify proxies `/api/*` to the Render service, so the browser talks to one origin and the strict `__Host-` session cookie works without cross-site cookie settings. `VITE_API_URL` stays unset.
+
+`packages/shared` is compiled to `dist/` for production. In development, Vite and `tsx` load its TypeScript source through the `development` export condition.
+
+### 1. MongoDB Atlas
+
+Render has no managed MongoDB. Create an Atlas cluster and a database user, and allow Render's outbound IPs in the Atlas network access list. Copy the connection string, including the `dataaxcess` database name.
+
+### 2. API on Render
+
+1. In Render, choose **New → Blueprint** and select this repository. `render.yaml` defines the `dataaxcess-api` web service, including its build, start and health check settings.
+2. Enter the secret values when prompted:
+
+| Variable | Value |
+| --- | --- |
+| `MONGODB_URI` | Atlas connection string |
+| `WEB_ORIGIN` | The Netlify site origin, e.g. `https://dataaxcess.netlify.app` (add custom domains, comma-separated) |
+| `ADMIN_USERNAME` | Initial admin username |
+| `ADMIN_PASSWORD` | At least 12 characters |
+
+`NODE_ENV=production`, `NODE_VERSION=22` and `TRUST_PROXY=true` are set by the blueprint.
+
+3. After the first deploy, open the service's **Shell** and run once:
+
+```sh
+npm run db:seed:prod -w @dataaxcess/api
+```
+
+4. Confirm `https://<service>.onrender.com/health` returns `{"ok":true}`.
+
+### 3. Frontend on Netlify
+
+1. If Render assigned a host other than `dataaxcess-api.onrender.com`, update the `/api/*` redirect in `netlify.toml`.
+2. In Netlify, import the repository. `netlify.toml` sets the build command, the publish directory (`apps/web/dist`), Node 22, the API proxy, the SPA fallback and security headers. No environment variables are needed.
+3. After deploy, make sure the site origin is listed in the API's `WEB_ORIGIN`, then sign in with the seeded admin.
 
 ## Troubleshooting
 

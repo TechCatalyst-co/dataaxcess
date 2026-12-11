@@ -1,0 +1,37 @@
+# Netlify: static frontend (apps/web). API requests are proxied to Render so the
+# browser sees a single origin and the strict, __Host- session cookie keeps working.
+
+[build]
+  command = "npm ci --include=dev && npm run build:web"
+  publish = "apps/web/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# API proxy. Must stay above the SPA fallback.
+# Replace the host if Render assigns a different subdomain to the API service.
+[[redirects]]
+  from = "/api/*"
+  to = "https://dataaxcess-api.onrender.com/api/:splat"
+  status = 200
+  force = true
+
+# Single-page app fallback.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Strict-Transport-Security = "max-age=63072000; includeSubDomains"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

@@ -215,7 +215,7 @@ npm run db:seed:prod -w @dataaxcess/api
 ### 3. Frontend on Netlify
 
 1. In Netlify, import the repository. `netlify.toml` sets the build command, the publish directory (`apps/web/dist`), Node 22, the SPA fallback and security headers.
-2. Set `API_PROXY_URL` on the site to its Render API origin (e.g. `https://dataaxcess.onrender.com`). The build writes the `/api/*` proxy from it and fails if it is missing.
+2. Set `API_PROXY_URL` on the site to its Render API origin (e.g. `https://dataaxcess.onrender.com`). The build writes the `/api/*` and legacy `/data.php` (sales validator) proxies from it and fails if it is missing.
 3. After deploy, make sure the site origin is listed in the API's `WEB_ORIGIN`, then sign in with the seeded admin.
 
 ## Troubleshooting

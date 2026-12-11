@@ -182,7 +182,7 @@ API settings are read from `apps/api/.env` during local development:
 
 ## Deploy (Netlify + Render)
 
-The frontend deploys to Netlify and the API to Render. Netlify proxies `/api/*` to the Render service, so the browser talks to one origin and the strict `__Host-` session cookie works without cross-site cookie settings. `VITE_API_URL` stays unset.
+The frontend deploys to Netlify and the API to Render. `main` is production and `development` is staging, each with its own Netlify site and Render service. Netlify proxies `/api/*` to the Render service, so the browser talks to one origin and the strict `__Host-` session cookie works without cross-site cookie settings. `VITE_API_URL` stays unset.
 
 `packages/shared` is compiled to `dist/` for production. In development, Vite and `tsx` load its TypeScript source through the `development` export condition.
 
@@ -214,8 +214,8 @@ npm run db:seed:prod -w @dataaxcess/api
 
 ### 3. Frontend on Netlify
 
-1. If Render assigned a host other than `dataaxcess-api.onrender.com`, update the `/api/*` redirect in `netlify.toml`.
-2. In Netlify, import the repository. `netlify.toml` sets the build command, the publish directory (`apps/web/dist`), Node 22, the API proxy, the SPA fallback and security headers. No environment variables are needed.
+1. In Netlify, import the repository. `netlify.toml` sets the build command, the publish directory (`apps/web/dist`), Node 22, the SPA fallback and security headers.
+2. Set `API_PROXY_URL` on the site to its Render API origin (e.g. `https://dataaxcess.onrender.com`). The build writes the `/api/*` and legacy `/data.php` (sales validator) proxies from it and fails if it is missing.
 3. After deploy, make sure the site origin is listed in the API's `WEB_ORIGIN`, then sign in with the seeded admin.
 
 ## Troubleshooting

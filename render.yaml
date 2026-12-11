@@ -1,0 +1,27 @@
+# Render Blueprint: Fastify API (apps/api). MongoDB is external (MongoDB Atlas).
+services:
+  - type: web
+    name: dataaxcess-api
+    runtime: node
+    plan: starter
+    buildCommand: npm ci --include=dev && npm run build:api
+    startCommand: npm run start -w @dataaxcess/api
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      # Requests arrive through Netlify's proxy and Render's load balancer.
+      - key: TRUST_PROXY
+        value: "true"
+      # Secrets and per-environment values: set these in the Render dashboard.
+      - key: MONGODB_URI
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

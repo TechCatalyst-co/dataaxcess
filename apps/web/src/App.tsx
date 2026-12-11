@@ -1,20 +1,35 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 import { getSession, signOutRequest } from './features/auth/api'
-import { SignInForm } from './features/auth/SignInForm'
 import type { User } from './features/auth/types'
 import { InvoiceLedger } from './features/invoices/InvoiceLedger'
+import { ArchivedInvoices } from './features/invoices/ArchivedInvoices'
 import { InvoiceForm } from './features/invoices/InvoiceForm'
+import { UserManagement } from './features/users/UserManagement'
+import { Sidebar } from './features/dashboard/Sidebar'
+import { ClearanceDashboard } from './features/dashboard/ClearanceDashboard'
+import type { DashboardNavItemId } from './features/dashboard/types'
+import { ComplianceAudit } from './features/compliance/ComplianceAudit'
+import HomePage from './features/landing/HomePage'
 
 function App() {
   const [user, setUser] = useState<User | null>(null)
   const [checking, setChecking] = useState(true)
   const [message, setMessage] = useState('')
   const [signingOut, setSigningOut] = useState(false)
-  const [activeView, setActiveView] = useState<'list' | 'create'>('list')
+  const [activeView, setActiveView] = useState<'dashboard' | 'audit' | 'list' | 'archived' | 'create' | 'team'>('dashboard')
+  const [activeNav, setActiveNav] = useState<DashboardNavItemId>('overview')
+  const [unauthorizedNav, setUnauthorizedNav] = useState<DashboardNavItemId | null>(null)
 
   useEffect(() => {
-    getSession().then(setUser)
+    getSession()
+      .then((signedInUser) => {
+        setUser(signedInUser)
+        if (signedInUser?.role === 'viewer') {
+          setActiveView('list')
+          setActiveNav('view_all_invoices')
+        }
+      })
       .catch(() => setMessage('Unable to connect to the sign-in service.'))
       .finally(() => setChecking(false))
   }, [])
@@ -25,7 +40,7 @@ function App() {
     try {
       await signOutRequest()
       setUser(null)
-      setMessage('You are signed out.')
+      setMessage('')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not sign out.')
     } finally {
@@ -33,39 +48,172 @@ function App() {
     }
   }
 
-  if (checking) return <main className="page"><p className="loading">Checking your secure session…</p></main>
+  const handleNavSelect = (navId: DashboardNavItemId) => {
+    if (user?.role === 'viewer') {
+      if (navId !== 'view_all_invoices') return
+      setActiveNav('view_all_invoices')
+      setActiveView('list')
+      setUnauthorizedNav(null)
+      return
+    }
+    setActiveNav(navId)
+    setUnauthorizedNav(null)
+    if (navId === 'manage_team') {
+      if (!user || user.role !== 'admin') {
+        setUnauthorizedNav('manage_team')
+        return
+      }
+      setActiveView('team')
+      return
+    }
+    if (navId === 'archived_invoices') {
+      if (user?.role !== 'admin') return
+      setActiveView('archived')
+      return
+    }
+    if (navId === 'overview') {
+      setActiveView('dashboard')
+    } else if (navId === 'audit') {
+      setActiveView('audit')
+    } else if (navId === 'view_all_invoices') {
+      setActiveView('list')
+    } else if (navId === 'new_invoice') {
+      setActiveView('create')
+    }
+  }
 
+  // 1. Loading check
+  if (checking) {
+    return (
+      <main className="page">
+        <p className="loading">Checking your secure session…</p>
+      </main>
+    )
+  }
+
+  // 2. Public marketing homepage and portal sign-in modal
+  if (!user) {
+    return <><HomePage onSignedIn={(signedInUser) => { setMessage(''); setUser(signedInUser); if (signedInUser.role === 'viewer') { setActiveView('list'); setActiveNav('view_all_invoices') } }} />{message && <p className="session-alert" role="alert">{message}</p>}</>
+  }
+
+  // 3. Logged in: Replaces old dashboard with modern Clearance Analytics console
   return (
-    <main className="page">
-      <header className="topbar">
-        <a className="brand" href="/" aria-label="DataAxcess home"><span className="brand-mark">D</span><span>DataAxcess</span></a>
-        <span className="secure-label"><span className="status-dot" /> Secure workspace</span>
-      </header>
-      <section className="welcome">
-        <div className="eyebrow">ANAM · COMPLIANCE CONSOLE</div>
-        <h1>{user ? `Welcome back, ${user.username}` : 'Vehicle data, with clarity.'}</h1>
-        <p className="intro">A secure workspace for vehicle records, VIN validation, and sales intelligence.</p>
-        {message && <p className="form-message" role="alert">{message}</p>}
-        {user ? (
-          <div className="workspace">
-            <header className="workspace-heading">
-              <div><div className="eyebrow">RECORDS · SALES</div><h2>{activeView === 'list' ? 'Invoice ledger' : 'New invoice'}</h2><p>{activeView === 'list' ? 'Search and review vehicle sale records.' : 'Enter the vehicle, buyer, and sale details.'}</p></div>
-              <div className="workspace-actions"><button className="button primary compact" onClick={() => setActiveView(activeView === 'list' ? 'create' : 'list')}>{activeView === 'list' ? '+ New invoice' : 'View invoices'}</button><div className="account-chip"><span className="avatar">{user.username.slice(0, 1).toUpperCase()}</span><span className="session-copy"><strong>{user.username}</strong><span>{user.role === 'admin' ? 'Administrator' : 'Agent'}</span></span><button className="button secondary" onClick={handleSignOut} disabled={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}</button></div></div>
-            </header>
-            {activeView === 'list'
-              ? <InvoiceLedger key="ledger" />
-              : <InvoiceForm onCreated={() => setActiveView('list')} onCancel={() => setActiveView('list')} />}
+    <div className="flex min-h-screen bg-[#f8fafc] text-slate-800 antialiased font-sans">
+      <Sidebar
+        username={user.username}
+        userRole={user.role}
+        activeNav={activeNav}
+        onSelectNav={handleNavSelect}
+        onSignOut={handleSignOut}
+        signingOut={signingOut}
+      />
+
+      {user.role !== 'viewer' && activeView === 'dashboard' && (
+        <ClearanceDashboard
+          onViewAllInvoices={() => {
+            setActiveView('list')
+            setActiveNav('view_all_invoices')
+          }}
+        />
+      )}
+
+      {user.role !== 'viewer' && activeView === 'audit' && <ComplianceAudit user={user} />}
+
+      {activeView === 'list' && (
+        <div className="flex-1 p-6 bg-slate-50 overflow-y-auto">
+          <div className="max-w-6xl mx-auto">
+            <div className="flex items-center justify-between mb-4">
+              {user.role !== 'viewer' && (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 py-1.5 px-3 bg-white border border-slate-300 rounded shadow-sm transition-all cursor-pointer"
+                  onClick={() => { setActiveView('dashboard'); setActiveNav('overview') }}
+                >
+                  ← Back to Clearance Analytics
+                </button>
+              )}
+              {user.role !== 'viewer' && (
+                <button
+                  type="button"
+                  className="button primary compact"
+                  onClick={() => { setActiveView('create'); setActiveNav('new_invoice') }}
+                >
+                  + New invoice
+                </button>
+              )}
+            </div>
+            <InvoiceLedger key="ledger" readOnly={user.role === 'viewer'} />
           </div>
-        ) : (
-          <SignInForm onSignedIn={(signedInUser) => { setMessage(''); setUser(signedInUser) }} />
-        )}
-      </section>
-      {!user && <><section className="features" aria-label="Workspace capabilities">
-        <article><span className="feature-number">01</span><h3>Invoice records</h3><p>Keep vehicle and sale details organized in one searchable workspace.</p></article>
-        <article><span className="feature-number">02</span><h3>VIN validation</h3><p>Review vehicle identifiers and supporting history with confidence.</p></article>
-        <article><span className="feature-number">03</span><h3>Clear oversight</h3><p>Give each team member access that matches their role.</p></article>
-      </section><footer><span>© {new Date().getFullYear()} DataAxcess</span><span>Built for careful, reliable vehicle data workflows</span></footer></>}
-    </main>
+        </div>
+      )}
+
+      {user.role === 'admin' && activeView === 'archived' && (
+        <div className="flex-1 p-6 bg-slate-50 overflow-y-auto">
+          <div className="max-w-[1600px] mx-auto">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h1 className="text-lg font-bold text-slate-900">Archived Invoices</h1>
+                <p className="text-xs text-slate-600">Invoices past their expiration date</p>
+              </div>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 py-1.5 px-3 bg-white border border-slate-300 rounded shadow-sm transition-all cursor-pointer"
+                onClick={() => { setActiveView('dashboard'); setActiveNav('overview') }}
+              >
+                ← Back to Clearance Analytics
+              </button>
+            </div>
+            <ArchivedInvoices key="archived-invoices" />
+          </div>
+        </div>
+      )}
+
+      {user.role !== 'viewer' && activeView === 'create' && (
+        <div className="flex-1 p-6 bg-slate-50 overflow-y-auto">
+            <div className="max-w-[1600px] mx-auto">
+            <div className="flex items-center justify-between mb-4">
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 py-1.5 px-3 bg-white border border-slate-300 rounded shadow-sm transition-all cursor-pointer"
+                onClick={() => { setActiveView('dashboard'); setActiveNav('overview') }}
+              >
+                ← Back to Clearance Analytics
+              </button>
+            </div>
+            <InvoiceForm
+              onCreated={() => { setActiveView('list'); setActiveNav('view_all_invoices') }}
+              onCancel={() => { setActiveView('dashboard'); setActiveNav('overview') }}
+            />
+          </div>
+        </div>
+      )}
+
+      {user.role === 'admin' && activeView === 'team' && (
+        <div className="flex-1 p-6 bg-slate-50 overflow-y-auto">
+          <div className="max-w-6xl mx-auto">
+            <UserManagement currentUserId={user?.id ?? null} onBack={() => { setActiveView('dashboard'); setActiveNav('overview') }} />
+          </div>
+        </div>
+      )}
+
+      {unauthorizedNav === 'manage_team' && (
+        <div className="flex-1 p-6 bg-slate-50 overflow-y-auto font-sans text-slate-900">
+          <div className="max-w-xl mx-auto">
+            <div className="bg-white border border-red-100 rounded-lg p-6 text-center" role="alert">
+              <h2 className="text-lg font-bold text-red-900 mb-2">Manage Team is restricted to administrators.</h2>
+              <p className="text-sm text-slate-600 mb-4">Your account does not have permission to manage team members.</p>
+              <button
+                type="button"
+                className="px-4 py-2 text-sm font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded transition-colors"
+                onClick={() => { setUnauthorizedNav(null); setActiveView('dashboard'); setActiveNav('overview') }}
+              >
+                Back to Clearance Analytics
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 

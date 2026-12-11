@@ -6,3 +6,7 @@ dist
 *.log
 .DS_Store
 .kilo
+.agents
+skills-lock.json
+private-migration-data/
+.idea/

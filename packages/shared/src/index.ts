@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const roleSchema = z.enum(["admin", "agent"]);
+export const roleSchema = z.enum(["admin", "agent", "viewer"]);
 export type Role = z.infer<typeof roleSchema>;
 
 export const loginSchema = z.object({
@@ -25,8 +25,45 @@ export const createInvoiceSchema = z.object({
 });
 export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
 
+export const updateInvoiceStatusSchema = z.object({
+  invoiceNumber: z.string().trim().min(1).max(50),
+  status: z.enum(["pending", "verified"]),
+});
+export type UpdateInvoiceStatusInput = z.infer<typeof updateInvoiceStatusSchema>;
+
 export const vinSchema = z
   .string()
   .length(17)
   .regex(/^[A-HJ-NPR-Z0-9]{17}$/i, "Invalid VIN")
   .transform((v) => v.toUpperCase());
+
+export const teamUserSchema = z.object({
+  id: z.string(),
+  username: z.string().min(1).max(50),
+  fullName: z.string().min(1).max(100),
+  role: roleSchema,
+  createdAt: z.string().datetime(),
+});
+export type TeamUser = z.infer<typeof teamUserSchema>;
+
+export const createTeamUserSchema = z.object({
+  username: z.string().trim().min(1).max(50),
+  fullName: z.string().trim().min(1).max(100),
+  password: z.string().min(12).max(200),
+  role: roleSchema,
+});
+export type CreateTeamUserInput = z.infer<typeof createTeamUserSchema>;
+
+export const updateTeamUserSchema = z.object({
+  fullName: z.string().trim().min(1).max(100).optional(),
+  role: roleSchema.optional(),
+})
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "At least one field must be provided",
+  });
+export type UpdateTeamUserInput = z.infer<typeof updateTeamUserSchema>;
+
+export const resetPasswordSchema = z.object({
+  password: z.string().trim().min(12).max(200),
+});
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

@@ -1,20 +1,14 @@
 # Netlify: static frontend (apps/web). API requests are proxied to Render so the
 # browser sees a single origin and the strict, __Host- session cookie keeps working.
+# The /api/* proxy is written at build time from the site's API_PROXY_URL env var
+# (scripts/write-netlify-redirects.mjs), so staging and production can differ.
 
 [build]
-  command = "npm ci --include=dev && npm run build:web"
+  command = "npm ci --include=dev && npm run build:web && node scripts/write-netlify-redirects.mjs"
   publish = "apps/web/dist"
 
 [build.environment]
   NODE_VERSION = "22"
-
-# API proxy. Must stay above the SPA fallback.
-# Replace the host if Render assigns a different subdomain to the API service.
-[[redirects]]
-  from = "/api/*"
-  to = "https://dataaxcess-api.onrender.com/api/:splat"
-  status = 200
-  force = true
 
 # Single-page app fallback.
 [[redirects]]
